@@ -303,8 +303,8 @@ It comes without any warranty.</value>
   <data name="eigen" xml:space="preserve">
     <value>own</value>
   </data>
-  <data name="Eigene" xml:space="preserve">
-    <value>Own</value>
+  <data name="Eigene Kits" xml:space="preserve">
+    <value>Own kits</value>
   </data>
   <data name="Eigene Kits anlegen…" xml:space="preserve">
     <value>Create your own kits…</value>
@@ -423,8 +423,8 @@ It comes without any warranty.</value>
   <data name="Installiere ein Kit-Paket oder lege ein eigenes Kit an." xml:space="preserve">
     <value>Install a kit package or create a kit of your own.</value>
   </data>
-  <data name="Installiert" xml:space="preserve">
-    <value>Installed</value>
+  <data name="Installierte Kits" xml:space="preserve">
+    <value>Installed kits</value>
   </data>
   <data name="Kein Kit markiert" xml:space="preserve">
     <value>No kit selected</value>
@@ -441,8 +441,8 @@ It comes without any warranty.</value>
   <data name="Kits auswählen" xml:space="preserve">
     <value>Choose kits</value>
   </data>
-  <data name="Kits neu einlesen" xml:space="preserve">
-    <value>Reload kits</value>
+  <data name="Kits neu eingelesen." xml:space="preserve">
+    <value>Kits reloaded.</value>
   </data>
   <data name="Kits verwalten…" xml:space="preserve">
     <value>Manage kits…</value>
@@ -465,8 +465,8 @@ It comes without any warranty.</value>
   <data name="Leert das aktuelle Pattern. Strg+Entf. Strg+Z nimmt das zurück." xml:space="preserve">
     <value>Clears the current pattern. Ctrl+Del. Ctrl+Z undoes it.</value>
   </data>
-  <data name="Legt fest, welche Kits in der Auswahl darüber erscheinen." xml:space="preserve">
-    <value>Sets which kits appear in the list above.</value>
+  <data name="Legt fest, welche Kits in der Auswahl auf der Karte „Start“ erscheinen." xml:space="preserve">
+    <value>Sets which kits appear in the list on the “Start” tab.</value>
   </data>
   <data name="Löschen" xml:space="preserve">
     <value>Delete</value>
@@ -672,8 +672,17 @@ It comes without any warranty.</value>
   <data name="Suchen" xml:space="preserve">
     <value>Search</value>
   </data>
-  <data name="Sucht die Kits erneut, etwa nach dem Kopieren eines neuen Ordners." xml:space="preserve">
-    <value>Searches for kits again, for example after copying a new folder.</value>
+  <data name="Neues Kit gefunden: {0}" xml:space="preserve">
+    <value>New kit found: {0}</value>
+  </data>
+  <data name="Das Kit „{0}“ ist noch in einem anderen Programm geöffnet. Neue Kits erscheinen erst danach." xml:space="preserve">
+    <value>The kit “{0}” is still open in another program. New kits appear only after that.</value>
+  </data>
+  <data name="Die Vorlage „{0}“ gibt es nicht mehr. Neue Projekte beginnen wieder mit dem Metronom." xml:space="preserve">
+    <value>The template “{0}” no longer exists. New projects start with the metronome again.</value>
+  </data>
+  <data name="{0} neue Kits gefunden." xml:space="preserve">
+    <value>{0} new kits found.</value>
   </data>
   <data name="Sucht in den Namen der Projekte und Ordner." xml:space="preserve">
     <value>Searches the names of projects and folders.</value>
@@ -1191,8 +1200,8 @@ It comes without any warranty.</value>
   <data name="Eine Vorlage mit diesem Namen gibt es schon. Speichern ersetzt sie." xml:space="preserve">
     <value>A template with this name already exists. Saving replaces it.</value>
   </data>
-  <data name="Diese Vorlage lässt sich nicht ersetzen, etwa weil sie mit einem Paket installiert wurde. Wähle einen anderen Namen." xml:space="preserve">
-    <value>This template cannot be replaced, for example because it was installed with a package. Choose another name.</value>
+  <data name="Diese Vorlage lässt sich nicht ersetzen, etwa weil sie mit drums4me installiert wurde. Wähle einen anderen Namen." xml:space="preserve">
+    <value>This template cannot be replaced, for example because it was installed with drums4me. Choose another name.</value>
   </data>
   <data name="Der Vorlagenordner ließ sich nicht anlegen." xml:space="preserve">
     <value>The templates folder could not be created.</value>
@@ -1209,11 +1218,26 @@ It comes without any warranty.</value>
   <data name="{0} von {1} Vorlagen" xml:space="preserve">
     <value>{0} of {1} templates</value>
   </data>
+  <data name="Webseite: {0}" xml:space="preserve">
+    <value>Website: {0}</value>
+  </data>
+  <data name="Quellcode: {0}" xml:space="preserve">
+    <value>Source code: {0}</value>
+  </data>
+  <data name="Vorlage ▾" xml:space="preserve">
+    <value>Template ▾</value>
+  </data>
+  <data name="Vorlage öffnen" xml:space="preserve">
+    <value>Open template</value>
+  </data>
+  <data name="Vorlage und Kit" xml:space="preserve">
+    <value>Template and kit</value>
+  </data>
   <data name="KitGuide" xml:space="preserve">
     <value>A kit is a folder with up to eight WAV files, one file per track. Create it in the folder
 for your own kits:
 {0}
-Then click "Reload kits" on the Settings tab.
+As soon as you return to drums4me, it appears in the list on the Start tab.
 
 Order and names
 ‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾

@@ -24,11 +24,12 @@ public partial class FrmDrums4me : Form, IMessageFilter
     private static string SequenceError => Lng.T("Abfolge: Erlaubt sind die Ziffern 0 bis 4 und Wiederholungen wie 1x8.");
     private const int WmMouseMove = 0x0200;
     private const int WmMouseLeave = 0x02A3;
+    private const int MaxKitChecks = 40;   // bei zwei je Sekunde also 20 Sekunden
 
     private static readonly string DefaultProjectFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), AppSettings.AppName);
     private static readonly string KitFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppSettings.AppName, "Kits");
 
-    // Hierhin installieren die Inhaltspakete. Für normale Benutzer sind die Dateien schreibgeschützt.
+    // Hierhin installieren die Kit-Pakete und das Setup die Vorlagen. Für normale Benutzer sind diese Dateien schreibgeschützt.
     private static readonly string SharedFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), AppSettings.AppName);
     private static readonly string SharedKitFolder = Path.Combine(SharedFolder, "Kits");
 
@@ -39,12 +40,16 @@ public partial class FrmDrums4me : Form, IMessageFilter
     private readonly SequencerEngine _engine;
     private readonly AppSettings _settings = AppSettings.Load();
     private List<DrumKit> _kits = [];
+    private List<DrumKit>? _changedKits;   // der beim vorigen Nachsehen gefundene, noch nicht übernommene Stand
+    private int _kitChecks;
     private DrumKit _kit = DrumKit.Empty;
+    private string? _substituteKit;   // klingt, solange das Kit des Projekts fehlt
     private Project _project = Project.CreateDefault();
     private WasapiPlayer? _output;
     private string? _filePath;
     private bool _dirty;
     private Project _savedProject;
+    private bool _fromTemplate;   // das Projekt begann als Kopie einer Vorlage
     private readonly UndoHistory _history;
     private bool _updatingUi;
     private bool _sequenceActive;
@@ -145,7 +150,6 @@ public partial class FrmDrums4me : Form, IMessageFilter
             // Die Trenner innerhalb eines Bereichs sollen auch auf Dunkel schwächer sein als die Bereichsgrenzen.
             lineCommands.BackColor = Color.FromArgb(56, 56, 56);
             lineWindowCommands.BackColor = lineCommands.BackColor;
-            lineKitFolders.BackColor = lineCommands.BackColor;
             lineLatency.BackColor = lineCommands.BackColor;
             lineStartup.BackColor = lineCommands.BackColor;
 
@@ -177,7 +181,7 @@ public partial class FrmDrums4me : Form, IMessageFilter
             : _settings.OpenLastFile && _settings.LastFile is { } lastFile && File.Exists(lastFile) && LoadProjectFile(lastFile);
         if (!opened)
         {
-            ReplaceProject(NewProject());
+            ReplaceProject(NewProject(out var fromTemplate), fromTemplate);
         }
 
         if (_kits.Count == 0)
@@ -449,7 +453,7 @@ public partial class FrmDrums4me : Form, IMessageFilter
         {
             ShowProjectBrowser(false);
         }
-        else if (ConfirmDiscard())
+        else if (ConfirmOpen(path))
         {
             LoadProjectFile(path);
         }
@@ -1816,7 +1820,7 @@ public partial class FrmDrums4me : Form, IMessageFilter
         UpdateTrainerStatus();
         _project.PrepareSequencePatterns();
 
-        var kit = _kits.Find(IsProjectKit) ?? _kits.Find(other => !IsHiddenKit(other)) ?? _kits.FirstOrDefault() ?? DrumKit.Empty;
+        var kit = FindProjectKit();
         if (_project.KitName.Length == 0 && kit != DrumKit.Empty)
         {
             _project.KitName = kit.Name;   // ein neues Projekt merkt sich das Kit, mit dem es angelegt wurde
@@ -1828,6 +1832,20 @@ public partial class FrmDrums4me : Form, IMessageFilter
         BindGrid();
         PublishState();
         UpdateTitle();
+    }
+
+    /// <summary>Das Kit des Projekts. Fehlt es, springt das erste aus der Auswahl ein und bleibt es, bis ein anderes Projekt offen ist.</summary>
+    private DrumKit FindProjectKit()
+    {
+        if (_kits.Find(IsProjectKit) is { } own)
+        {
+            return own;
+        }
+
+        var substitute = _kits.Find(kit => string.Equals(kit.Name, _substituteKit, StringComparison.OrdinalIgnoreCase))
+            ?? _kits.Find(kit => !IsHiddenKit(kit)) ?? _kits.FirstOrDefault() ?? DrumKit.Empty;
+        _substituteKit = substitute.Name;
+        return substitute;
     }
 
     private void UseKit(DrumKit kit)
@@ -1848,8 +1866,104 @@ public partial class FrmDrums4me : Form, IMessageFilter
 
     // ==================== Kits ====================
 
-    /// <summary>Liest die Kits neu ein. In die Auswahlliste kommen sie erst mit dem Projekt, siehe <see cref="FillKitList"/>.</summary>
+    /// <summary>Liest die Kits beim Start ein. In die Auswahlliste kommen sie erst mit dem Projekt, siehe <see cref="FillKitList"/>.</summary>
     private void ScanKits() => _kits = DrumKit.Scan(SharedKitFolder, KitFolder);
+
+    /// <summary>Wer zu drums4me zurückkehrt, hat vielleicht gerade im Explorer Kits kopiert oder ein Paket installiert.</summary>
+    private void FrmDrums4me_Activated(object? sender, EventArgs e)
+    {
+        _changedKits = null;
+        _kitChecks = 0;
+        kitTimer.Start();
+    }
+
+    /// <summary>
+    /// Übernimmt geänderte Kits erst, wenn zweimal nacheinander dasselbe zu finden war und keine Datei mehr gesperrt ist.
+    /// Sonst käme ein Kit halb kopiert an.
+    /// </summary>
+    private void KitTimer_Tick(object? sender, EventArgs e)
+    {
+        // Solange du etwas auswählst, umbenennst oder im Raster ziehst, darf sich darunter nichts neu aufbauen.
+        if (!NativeMethods.IsWindowEnabled(Handle) || comboKit.DroppedDown || projectBrowser.IsEditingName || stepGrid.IsEditing)
+        {
+            return;
+        }
+
+        List<DrumKit>? found = null;
+        try
+        {
+            found = DrumKit.Scan(SharedKitFolder, KitFolder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Ein Ordner verschwand mitten im Lesen, beim nächsten Mal klappt es.
+        }
+
+        if (found is not null && IsSameKits(found, _kits))
+        {
+            kitTimer.Stop();
+        }
+        else if (found is not null && _changedKits is not null && IsSameKits(found, _changedKits)
+            && FindLockedKit(found) is null)
+        {
+            kitTimer.Stop();
+            UseChangedKits(found);
+        }
+        else if (++_kitChecks >= MaxKitChecks)
+        {
+            kitTimer.Stop();
+            if (found is not null && FindLockedKit(found) is { } locked)
+            {
+                ShowNotice(string.Format(Lng.T("Das Kit „{0}“ ist noch in einem anderen Programm geöffnet. Neue Kits erscheinen erst danach."), locked.Name));
+            }
+        }
+        else
+        {
+            _changedKits = found;
+        }
+    }
+
+    /// <summary>Das erste neue oder geänderte Kit, von dem eine Datei noch gesperrt ist.</summary>
+    private DrumKit? FindLockedKit(List<DrumKit> found) => found.Find(kit => !_kits.Exists(kit.HasSameFiles) && !kit.IsComplete());
+
+    private static bool IsSameKits(List<DrumKit> first, List<DrumKit> second) =>
+        first.Count == second.Count && first.Zip(second).All(pair => pair.First.HasSameFiles(pair.Second));
+
+    /// <summary>Unveränderte Kits bleiben, wie sie sind, mit ihren geladenen Klängen. Das Projekt und eine laufende Wiedergabe stört das nicht.</summary>
+    private void UseChangedKits(List<DrumKit> found)
+    {
+        var before = _kits;
+        _changedKits = null;
+        _kits = [.. found.Select(kit => before.Find(kit.HasSameFiles) ?? kit)];
+
+        var current = FindProjectKit();
+        if (_project.KitName.Length == 0 && current != DrumKit.Empty)
+        {
+            _project.KitName = current.Name;   // wie in ApplyProject: kein Schritt des Benutzers, also auch keine Änderung
+            _savedProject.KitName = current.Name;
+        }
+        FillKitList(current);
+        if (current != _kit)
+        {
+            UseKit(current);
+            BindGrid();
+            PublishState();
+        }
+        ShowKitCount();
+        if (projectBrowser.Visible)
+        {
+            RefreshProjectBrowser(projectBrowser.SelectedPath);
+        }
+
+        var added = _kits.FindAll(kit => !before.Exists(other => IsSameName(kit, other)));
+        var isLost = before.Exists(IsProjectKit) && !_kits.Exists(IsProjectKit);
+        ShowNotice(isLost ? string.Format(Lng.T("Das Kit „{0}“ wurde nicht gefunden."), _project.KitName) + " " + string.Format(Lng.T("Stattdessen wird „{0}“ benutzt."), _kit.Name)
+            : added.Count == 1 ? string.Format(Lng.T("Neues Kit gefunden: {0}"), added[0].Name)
+            : added.Count > 1 ? string.Format(Lng.T("{0} neue Kits gefunden."), added.Count)
+            : Lng.T("Kits neu eingelesen."));
+    }
+
+    private static bool IsSameName(DrumKit first, DrumKit second) => string.Equals(first.Name, second.Name, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Die Auswahlliste zeigt nur die Kits, die du nicht ausgeblendet hast. Das Kit des Projekts steht immer darin,
@@ -1916,7 +2030,7 @@ public partial class FrmDrums4me : Form, IMessageFilter
     {
         if (ConfirmDiscard())
         {
-            ReplaceProject(NewProject());
+            ReplaceProject(NewProject(out var fromTemplate), fromTemplate);
             if (projectBrowser.Visible)
             {
                 ShowProjectBrowser(false);
@@ -1990,16 +2104,19 @@ public partial class FrmDrums4me : Form, IMessageFilter
 
     /// <summary>
     /// Ein neues Projekt: eine Kopie der Vorlage, die unter „Programmstart“ eingestellt ist, sonst das einfache Metronom.
-    /// Fehlt die Vorlage inzwischen oder ist sie nicht lesbar, gilt stillschweigend das Metronom.
+    /// Ist die Vorlage nicht lesbar, gilt stillschweigend das Metronom.
     /// </summary>
-    private Project NewProject()
+    private Project NewProject(out bool fromTemplate)
     {
-        if (_settings.NewProjectTemplate is { } template && File.Exists(template))
+        fromTemplate = false;
+        CheckNewProjectTemplate();
+        if (_settings.NewProjectTemplate is { } template)
         {
             try
             {
                 var project = Project.Load(template);
                 project.ActivePattern = project.FirstSequencePattern ?? 0;
+                fromTemplate = true;
                 return project;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
@@ -2010,15 +2127,36 @@ public partial class FrmDrums4me : Form, IMessageFilter
         return Project.CreateDefault();
     }
 
+    /// <summary>
+    /// Liegt die eingestellte Vorlage nicht mehr an ihrem Platz, gilt die gleichnamige aus einem anderen Ordner: Die mitgelieferten
+    /// sind in Unterordner gezogen. Gibt es keine, beginnt „Neu“ wieder mit dem Metronom, und die Statuszeile sagt es.
+    /// </summary>
+    private void CheckNewProjectTemplate()
+    {
+        if (_settings.NewProjectTemplate is not { } template || File.Exists(template))
+        {
+            return;
+        }
+
+        var name = Path.GetFileNameWithoutExtension(template);
+        _settings.NewProjectTemplate = FindTemplates().Find(path => string.Equals(Path.GetFileNameWithoutExtension(path), name, StringComparison.OrdinalIgnoreCase));
+        _settings.Save();
+        if (_settings.NewProjectTemplate is null)
+        {
+            ShowNotice(string.Format(Lng.T("Die Vorlage „{0}“ gibt es nicht mehr. Neue Projekte beginnen wieder mit dem Metronom."), name));
+        }
+    }
+
     /// <summary>Eine Möglichkeit in der Auswahl, womit „Neu“ beginnt. Ohne Pfad ist es das Metronom.</summary>
     private sealed record NewProjectChoice(string? Path, string Name)
     {
         public override string ToString() => Name;
     }
 
-    /// <summary>Das Metronom, dann alle installierten und eigenen Vorlagen, wie im Menü „Vorlage öffnen“.</summary>
+    /// <summary>Das Metronom, dann alle installierten und eigenen Vorlagen nach Namen, ohne ihre Ordner.</summary>
     private void FillNewProjectChoices()
     {
+        CheckNewProjectTemplate();
         var choices = new List<NewProjectChoice> { new(null, Lng.T("Metronom (Standard)")) };
         choices.AddRange(FindTemplates().Select(path => new NewProjectChoice(path, Path.GetFileNameWithoutExtension(path))));
 
@@ -2042,10 +2180,14 @@ public partial class FrmDrums4me : Form, IMessageFilter
         }
     }
 
-    /// <summary>Ein neues, ungespeichertes Projekt ohne Vorgeschichte.</summary>
-    private void ReplaceProject(Project project)
+    /// <summary>Ein neues, ungespeichertes Projekt ohne Vorgeschichte. Eine laufende Wiedergabe beginnt damit von vorn.</summary>
+    private void ReplaceProject(Project project, bool fromTemplate = false)
     {
+        var wasPlaying = _output is not null;
+        StopPlayback();
+        _substituteKit = null;
         _project = project;
+        _fromTemplate = fromTemplate;
         _filePath = null;
         _dirty = false;
         ApplyProject();
@@ -2054,6 +2196,10 @@ public partial class FrmDrums4me : Form, IMessageFilter
         _savedProject = _project.Snapshot();
         _history.Reset(_project);
         UpdateUndoMenu();
+        if (wasPlaying)
+        {
+            StartPlayback();
+        }
     }
 
     /// <summary>Größe und Lage wie beim ersten Start, mittig auf dem Bildschirm, auf dem das Fenster gerade steht.</summary>
@@ -2068,8 +2214,12 @@ public partial class FrmDrums4me : Form, IMessageFilter
 
     private void ButtonExit_Click(object? sender, EventArgs e) => Close();
 
+    private void ButtonTemplates_Click(object? sender, EventArgs e) => ShowTemplatesMenu(buttonTemplates, new Point(buttonTemplates.Width, 0));
+
+    private void ButtonStartTemplate_Click(object? sender, EventArgs e) => ShowTemplatesMenu(buttonStartTemplate, new Point(0, buttonStartTemplate.Height));
+
     /// <summary>Baut die Liste bei jedem Öffnen neu auf, damit neu installierte Pakete sofort erscheinen.</summary>
-    private void ButtonTemplates_Click(object? sender, EventArgs e)
+    private void ShowTemplatesMenu(Button button, Point location)
     {
         var menu = templatesMenu.Items;
 
@@ -2085,18 +2235,23 @@ public partial class FrmDrums4me : Form, IMessageFilter
         }
         menu.Clear();
 
-        string? lastFolder = null;
-        foreach (var path in FindTemplates())
+        // Je Unterordner ein Untermenü, darunter die Vorlagen, die direkt im Vorlagenordner liegen, also vor allem die eigenen.
+        var folders = FindTemplates().ToLookup(path => Path.GetRelativePath(SharedTemplateFolder, Path.GetDirectoryName(path)!));
+        foreach (var folder in folders.Where(folder => folder.Key != ".").OrderBy(folder => folder.Key, StringComparer.OrdinalIgnoreCase))
         {
-            var folder = Path.GetDirectoryName(path);
-            if (lastFolder is not null && folder != lastFolder)
-            {
-                menu.Add(new ToolStripSeparator());
-            }
-            lastFolder = folder;
-
-            var item = new ToolStripMenuItem(Path.GetFileNameWithoutExtension(path), buttonTemplates.Image) { Tag = path };
-            item.Click += TemplateItem_Click;
+            var submenu = new ToolStripMenuItem(MenuText(folder.Key));
+            submenu.DropDown.Font = templatesMenu.Font;
+            submenu.DropDownItems.AddRange([.. folder.Select(CreateTemplateItem)]);
+            menu.Add(submenu);
+        }
+        if (menu.Count > 0 && folders.Contains("."))
+        {
+            menu.Add(new ToolStripSeparator());
+        }
+        foreach (var path in folders["."])
+        {
+            var item = CreateTemplateItem(path);
+            item.Image = buttonTemplates.Image;
             menu.Add(item);
         }
 
@@ -2104,10 +2259,20 @@ public partial class FrmDrums4me : Form, IMessageFilter
         {
             menu.Add(noTemplatesToolStripMenuItem);
         }
-        templatesMenu.Show(buttonTemplates, new Point(buttonTemplates.Width, 0));
+        templatesMenu.Show(button, location);
     }
 
-    /// <summary>Alle Vorlagen, installierte und eigene, nach Namen sortiert.</summary>
+    private ToolStripMenuItem CreateTemplateItem(string path)
+    {
+        var item = new ToolStripMenuItem(MenuText(Path.GetFileNameWithoutExtension(path))) { Tag = path };
+        item.Click += TemplateItem_Click;
+        return item;
+    }
+
+    /// <summary>Ein „&“ im Dateinamen soll im Menü stehen und keine Zugriffstaste festlegen.</summary>
+    private static string MenuText(string name) => name.Replace("&", "&&");
+
+    /// <summary>Alle Vorlagen, installierte und eigene, auch aus Unterordnern, nach Namen sortiert.</summary>
     private static List<string> FindTemplates()
     {
         try
@@ -2126,7 +2291,7 @@ public partial class FrmDrums4me : Form, IMessageFilter
 
     private void TemplateItem_Click(object? sender, EventArgs e)
     {
-        if (sender is ToolStripItem { Tag: string path } && ConfirmDiscard())
+        if (sender is ToolStripItem { Tag: string path } && ConfirmOpen(path))
         {
             LoadProjectFile(path);
         }
@@ -2211,7 +2376,7 @@ public partial class FrmDrums4me : Form, IMessageFilter
             return;
         }
 
-        if (ConfirmDiscard())
+        if (ConfirmOpen(path))
         {
             LoadProjectFile(path);
         }
@@ -2245,11 +2410,17 @@ public partial class FrmDrums4me : Form, IMessageFilter
             return false;
         }
 
+        // Eine laufende Wiedergabe beginnt mit dem neuen Projekt von vorn, sonst liefe sie mitten in dessen Abfolge weiter.
+        var wasPlaying = _output is not null;
+        StopPlayback();
+        _substituteKit = null;
+
         // Geöffnet wird am Anfang, nicht bei dem Pattern, das beim Speichern zufällig zu sehen war:
         // mit Abfolge bei dem Pattern, mit dem sie beginnt, sonst bei Pattern 1.
         _project.ActivePattern = _project.FirstSequencePattern ?? 0;
 
         _filePath = isTemplate ? null : path;
+        _fromTemplate = isTemplate;
         _dirty = false;
         if (!isTemplate)
         {
@@ -2264,6 +2435,10 @@ public partial class FrmDrums4me : Form, IMessageFilter
         if (projectBrowser.Visible)
         {
             ShowProjectBrowser(false);
+        }
+        if (wasPlaying)
+        {
+            StartPlayback();
         }
         if (missingKit)
         {
@@ -2433,14 +2608,7 @@ public partial class FrmDrums4me : Form, IMessageFilter
         }
     }
 
-    private void ButtonReloadKits_Click(object? sender, EventArgs e)
-    {
-        ScanKits();
-        ApplyProject();
-        ShowKitCount();
-    }
-
-    /// <summary>Die Zahl der Kits steht in der Statuszeile, sobald die Maus auf „Kits auswählen“ zeigt.</summary>
+    /// <summary>Die Zahl der Kits steht in der Statuszeile, sobald die Maus auf „Kits verwalten…“ zeigt.</summary>
     private void ShowKitCount()
     {
         var shown = _kits.Count(kit => !IsHiddenKit(kit));
@@ -2450,7 +2618,7 @@ public partial class FrmDrums4me : Form, IMessageFilter
             1 => Lng.T("1 Kit gefunden."),
             _ => shown == _kits.Count ? string.Format(Lng.T("{0} Kits gefunden, alle in der Auswahl."), _kits.Count) : string.Format(Lng.T("{0} Kits gefunden, {1} davon in der Auswahl."), _kits.Count, shown),
         };
-        buttonSelectKits.AccessibleDescription = Lng.T("Legt fest, welche Kits in der Auswahl darüber erscheinen.") + " " + found;
+        buttonSelectKits.AccessibleDescription = Lng.T("Legt fest, welche Kits in der Auswahl auf der Karte „Start“ erscheinen.") + " " + found;
         toolTip.SetToolTip(buttonSelectKits, found);
     }
 
@@ -2523,6 +2691,13 @@ public partial class FrmDrums4me : Form, IMessageFilter
         }
         return true;
     }
+
+    /// <summary>
+    /// Wer von Vorlage zu Vorlage wechselt, soll nicht jedes Mal wegen eines geänderten Tempos gefragt werden. Gefragt wird
+    /// erst, wenn am Inhalt etwas verloren ginge, und immer vor dem Öffnen eines gespeicherten Projekts.
+    /// </summary>
+    private bool ConfirmOpen(string path) =>
+        (_fromTemplate && _filePath is null && ProjectFiles.IsTemplate(path) && !ProjectChanges.AffectContent(_savedProject, _project)) || ConfirmDiscard();
 
     /// <summary>Fragt bei ungespeicherten Änderungen nach. Liefert true, wenn es weitergehen darf.</summary>
     private bool ConfirmDiscard()

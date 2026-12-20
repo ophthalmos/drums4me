@@ -86,6 +86,7 @@
             groupDrumkit = new Panel();
             comboKit = new ComboBox();
             buttonSelectKits = new Button();
+            buttonStartTemplate = new Button();
             captionDrumkit = new Label();
             dividerDrumkit = new Panel();
             groupPattern = new Panel();
@@ -124,12 +125,8 @@
             captionLanguage = new Label();
             dividerLanguage = new Panel();
             groupKits = new Panel();
-            labelOwnKits = new Label();
             buttonOwnKits = new Button();
-            labelInstalledKits = new Label();
             buttonInstalledKits = new Button();
-            lineKitFolders = new Panel();
-            buttonReloadKits = new Button();
             buttonKitGuide = new Button();
             captionKits = new Label();
             dividerKits = new Panel();
@@ -207,6 +204,7 @@
             fillBeatsToolStripMenuItem = new ToolStripMenuItem();
             clearBeatToolStripMenuItem = new ToolStripMenuItem();
             pendingOpenTimer = new System.Windows.Forms.Timer(components);
+            kitTimer = new System.Windows.Forms.Timer(components);
             otherFolderDialog = new FolderBrowserDialog();
             projectFolderDialog = new FolderBrowserDialog();
             saveFileDialog = new SaveFileDialog();
@@ -919,8 +917,8 @@
             // 
             // groupDrumkit
             // 
+            groupDrumkit.Controls.Add(buttonStartTemplate);
             groupDrumkit.Controls.Add(comboKit);
-            groupDrumkit.Controls.Add(buttonSelectKits);
             groupDrumkit.Controls.Add(captionDrumkit);
             groupDrumkit.Location = new Point(723, 0);
             groupDrumkit.Margin = new Padding(0);
@@ -936,25 +934,26 @@
             comboKit.DropDownStyle = ComboBoxStyle.DropDownList;
             comboKit.DropDownWidth = 200;
             comboKit.ItemHeight = 19;
-            comboKit.Location = new Point(8, 5);
+            comboKit.Location = new Point(8, 37);
             comboKit.MaxDropDownItems = 30;
             comboKit.Name = "comboKit";
             comboKit.Size = new Size(124, 25);
-            comboKit.TabIndex = 0;
+            comboKit.TabIndex = 1;
             comboKit.VisualStylesMode = VisualStylesMode.Net11;
             comboKit.DrawItem += ComboKit_DrawItem;
             comboKit.SelectedIndexChanged += ComboKit_SelectedIndexChanged;
             // 
-            // buttonSelectKits
+            // buttonStartTemplate
             // 
-            buttonSelectKits.AccessibleDescription = "Legt fest, welche Kits in der Auswahl darüber erscheinen.";
-            buttonSelectKits.Location = new Point(8, 35);
-            buttonSelectKits.Name = "buttonSelectKits";
-            buttonSelectKits.Size = new Size(124, 29);
-            buttonSelectKits.TabIndex = 1;
-            buttonSelectKits.Text = "Kits verwalten…";
-            buttonSelectKits.UseVisualStyleBackColor = true;
-            buttonSelectKits.Click += ButtonSelectKits_Click;
+            buttonStartTemplate.AccessibleDescription = "Beginnt ein neues Projekt mit einer der Vorlagen. Die Vorlage selbst bleibt unverändert.";
+            buttonStartTemplate.AccessibleName = "Vorlage öffnen";
+            buttonStartTemplate.Location = new Point(8, 3);
+            buttonStartTemplate.Name = "buttonStartTemplate";
+            buttonStartTemplate.Size = new Size(124, 29);
+            buttonStartTemplate.TabIndex = 0;
+            buttonStartTemplate.Text = "Vorlage ▾";
+            buttonStartTemplate.UseVisualStyleBackColor = true;
+            buttonStartTemplate.Click += ButtonStartTemplate_Click;
             // 
             // captionDrumkit
             // 
@@ -964,7 +963,7 @@
             captionDrumkit.Name = "captionDrumkit";
             captionDrumkit.Size = new Size(140, 18);
             captionDrumkit.TabIndex = 2;
-            captionDrumkit.Text = "Drumkit";
+            captionDrumkit.Text = "Vorlage und Kit";
             captionDrumkit.TextAlign = ContentAlignment.MiddleCenter;
             // 
             // dividerDrumkit
@@ -1401,88 +1400,69 @@
             // 
             // groupKits
             // 
-            groupKits.Controls.Add(labelOwnKits);
             groupKits.Controls.Add(buttonOwnKits);
-            groupKits.Controls.Add(labelInstalledKits);
             groupKits.Controls.Add(buttonInstalledKits);
-            groupKits.Controls.Add(lineKitFolders);
-            groupKits.Controls.Add(buttonReloadKits);
+            groupKits.Controls.Add(buttonSelectKits);
             groupKits.Controls.Add(buttonKitGuide);
             groupKits.Controls.Add(captionKits);
             groupKits.Location = new Point(667, 0);
             groupKits.Margin = new Padding(0);
             groupKits.Name = "groupKits";
-            groupKits.Size = new Size(280, 90);
+            groupKits.Size = new Size(304, 90);
             groupKits.TabIndex = 6;
-            // 
-            // labelOwnKits
-            // 
-            labelOwnKits.AutoSize = true;
-            labelOwnKits.Location = new Point(8, 40);
-            labelOwnKits.Name = "labelOwnKits";
-            labelOwnKits.Size = new Size(49, 19);
-            labelOwnKits.TabIndex = 2;
-            labelOwnKits.Text = "Eigene";
             // 
             // buttonOwnKits
             // 
             buttonOwnKits.AccessibleName = "Ordner für eigene Kits öffnen";
             buttonOwnKits.Image = (Image)resources.GetObject("buttonOwnKits.Image");
-            buttonOwnKits.Location = new Point(78, 35);
+            buttonOwnKits.ImageAlign = ContentAlignment.MiddleLeft;
+            buttonOwnKits.Location = new Point(8, 35);
             buttonOwnKits.Name = "buttonOwnKits";
-            buttonOwnKits.Size = new Size(34, 29);
-            buttonOwnKits.TabIndex = 3;
+            buttonOwnKits.Padding = new Padding(4, 0, 0, 0);
+            buttonOwnKits.Size = new Size(140, 29);
+            buttonOwnKits.TabIndex = 1;
+            buttonOwnKits.Text = "Eigene Kits";
+            buttonOwnKits.TextAlign = ContentAlignment.MiddleLeft;
+            buttonOwnKits.TextImageRelation = TextImageRelation.ImageBeforeText;
             toolTip.SetToolTip(buttonOwnKits, "Ordner für eigene Kits öffnen");
             buttonOwnKits.UseVisualStyleBackColor = true;
             buttonOwnKits.Click += ButtonOwnKits_Click;
-            // 
-            // labelInstalledKits
-            // 
-            labelInstalledKits.AutoSize = true;
-            labelInstalledKits.Location = new Point(8, 8);
-            labelInstalledKits.Name = "labelInstalledKits";
-            labelInstalledKits.Size = new Size(65, 19);
-            labelInstalledKits.TabIndex = 0;
-            labelInstalledKits.Text = "Installiert";
             // 
             // buttonInstalledKits
             // 
             buttonInstalledKits.AccessibleName = "Ordner der installierten Kits öffnen";
             buttonInstalledKits.Image = (Image)resources.GetObject("buttonInstalledKits.Image");
-            buttonInstalledKits.Location = new Point(78, 3);
+            buttonInstalledKits.ImageAlign = ContentAlignment.MiddleLeft;
+            buttonInstalledKits.Location = new Point(8, 3);
             buttonInstalledKits.Name = "buttonInstalledKits";
-            buttonInstalledKits.Size = new Size(34, 29);
-            buttonInstalledKits.TabIndex = 1;
+            buttonInstalledKits.Padding = new Padding(4, 0, 0, 0);
+            buttonInstalledKits.Size = new Size(140, 29);
+            buttonInstalledKits.TabIndex = 0;
+            buttonInstalledKits.Text = "Installierte Kits";
+            buttonInstalledKits.TextAlign = ContentAlignment.MiddleLeft;
+            buttonInstalledKits.TextImageRelation = TextImageRelation.ImageBeforeText;
             toolTip.SetToolTip(buttonInstalledKits, "Ordner der installierten Kits öffnen");
             buttonInstalledKits.UseVisualStyleBackColor = true;
             buttonInstalledKits.Click += ButtonInstalledKits_Click;
             // 
-            // lineKitFolders
+            // buttonSelectKits
             // 
-            lineKitFolders.BackColor = SystemColors.ScrollBar;
-            lineKitFolders.Location = new Point(122, 6);
-            lineKitFolders.Name = "lineKitFolders";
-            lineKitFolders.Size = new Size(1, 56);
-            lineKitFolders.TabIndex = 7;
-            // 
-            // buttonReloadKits
-            // 
-            buttonReloadKits.AccessibleDescription = "Sucht die Kits erneut, etwa nach dem Kopieren eines neuen Ordners.";
-            buttonReloadKits.Location = new Point(132, 3);
-            buttonReloadKits.Name = "buttonReloadKits";
-            buttonReloadKits.Size = new Size(140, 29);
-            buttonReloadKits.TabIndex = 4;
-            buttonReloadKits.Text = "Kits neu einlesen";
-            buttonReloadKits.UseVisualStyleBackColor = true;
-            buttonReloadKits.Click += ButtonReloadKits_Click;
+            buttonSelectKits.AccessibleDescription = "Legt fest, welche Kits in der Auswahl auf der Karte „Start“ erscheinen.";
+            buttonSelectKits.Location = new Point(156, 3);
+            buttonSelectKits.Name = "buttonSelectKits";
+            buttonSelectKits.Size = new Size(140, 29);
+            buttonSelectKits.TabIndex = 2;
+            buttonSelectKits.Text = "Kits verwalten…";
+            buttonSelectKits.UseVisualStyleBackColor = true;
+            buttonSelectKits.Click += ButtonSelectKits_Click;
             // 
             // buttonKitGuide
             // 
             buttonKitGuide.AccessibleDescription = "Erklärt, wie du eigene Kits anlegst und ihre Klänge aufbereitest.";
-            buttonKitGuide.Location = new Point(132, 35);
+            buttonKitGuide.Location = new Point(156, 35);
             buttonKitGuide.Name = "buttonKitGuide";
             buttonKitGuide.Size = new Size(140, 29);
-            buttonKitGuide.TabIndex = 5;
+            buttonKitGuide.TabIndex = 3;
             buttonKitGuide.Text = "Anleitung…";
             buttonKitGuide.UseVisualStyleBackColor = true;
             buttonKitGuide.Click += ButtonKitGuide_Click;
@@ -1493,8 +1473,8 @@
             captionKits.ForeColor = SystemColors.GrayText;
             captionKits.Location = new Point(0, 72);
             captionKits.Name = "captionKits";
-            captionKits.Size = new Size(280, 18);
-            captionKits.TabIndex = 6;
+            captionKits.Size = new Size(304, 18);
+            captionKits.TabIndex = 4;
             captionKits.Text = "Drumkits";
             captionKits.TextAlign = ContentAlignment.MiddleCenter;
             // 
@@ -2334,6 +2314,11 @@
             pendingOpenTimer.Interval = 200;
             pendingOpenTimer.Tick += PendingOpenTimer_Tick;
             // 
+            // kitTimer
+            // 
+            kitTimer.Interval = 500;
+            kitTimer.Tick += KitTimer_Tick;
+            // 
             // otherFolderDialog
             // 
             otherFolderDialog.Description = "Wähle den Ordner, dessen Projekte du sehen möchtest.";
@@ -2380,6 +2365,7 @@
             Name = "FrmDrums4me";
             StartPosition = FormStartPosition.CenterScreen;
             Text = "drums4me";
+            Activated += FrmDrums4me_Activated;
             FormClosing += FrmDrums4me_FormClosing;
             Load += FrmDrums4me_Load;
             Resize += FrmDrums4me_Resize;
@@ -2552,14 +2538,11 @@
         private Label captionLanguage;
         private Panel dividerLanguage;
         private Panel groupKits;
-        private Label labelOwnKits;
         private Button buttonOwnKits;
-        private Label labelInstalledKits;
         private Button buttonInstalledKits;
-        private Panel lineKitFolders;
-        private Button buttonReloadKits;
         private Button buttonKitGuide;
         private Button buttonSelectKits;
+        private Button buttonStartTemplate;
         private Label captionKits;
         private Panel dividerKits;
         private Panel dividerAudio;
@@ -2616,6 +2599,7 @@
         private Drums4me.Controls.ProjectBrowser projectBrowser;
         private System.Windows.Forms.Timer playheadTimer;
         private System.Windows.Forms.Timer pendingOpenTimer;
+        private System.Windows.Forms.Timer kitTimer;
         private FolderBrowserDialog otherFolderDialog;
         private FolderBrowserDialog projectFolderDialog;
         private SaveFileDialog saveFileDialog;

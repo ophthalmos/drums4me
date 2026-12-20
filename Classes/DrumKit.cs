@@ -17,10 +17,16 @@ internal sealed partial class DrumKit
     /// <summary>So heißt eine Spur, für die das Kit keine Datei hat.</summary>
     public const string NoTrackName = "–";
 
+    // Die Fehler, mit denen Windows eine Datei verweigert, die ein anderes Programm gerade festhält
+    private const int SharingViolation = unchecked((int)0x80070020);
+    private const int LockViolation = unchecked((int)0x80070021);
+
     private readonly string[] _files;
     private readonly float[][] _samples = new float[Project.TrackCount][];
     private readonly (int Pitch, float[]? Samples)[] _pitched = new (int, float[]?)[Project.TrackCount];   // nur im Oberflächen-Thread benutzt
     private bool _loaded;
+    private string _stamp;
+    private bool _outdated;   // beim Laden war eine Datei gesperrt, das Kit muss noch einmal gelesen werden
 
     private DrumKit(string name, string folder, string[] files, bool isOwn, string? collection = null)
     {
@@ -29,6 +35,7 @@ internal sealed partial class DrumKit
         IsOwn = isOwn;
         Collection = collection;
         _files = files;
+        _stamp = StampOf(files);
         TrackNames = new string[Project.TrackCount];
         for (var track = 0; track < Project.TrackCount; track++)
         {
@@ -73,6 +80,36 @@ internal sealed partial class DrumKit
         }
         return _pitched[track].Samples!;
     }
+
+    /// <summary>Sind es dieselben Dateien in derselben Fassung? Verglichen werden Pfad, Größe und Änderungszeit, nicht der Inhalt. Ein unvollständig geladenes Kit gilt als veraltet.</summary>
+    public bool HasSameFiles(DrumKit other) => !_outdated && !other._outdated && IsOwn == other.IsOwn && _stamp == other._stamp;
+
+    /// <summary>Lassen sich alle Dateien öffnen? Solange eine noch kopiert wird, ist sie gesperrt.</summary>
+    public bool IsComplete()
+    {
+        foreach (var file in _files)
+        {
+            try
+            {
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Warten hilft hier nicht. Beim Laden nennt das Programm die Datei.
+            }
+        }
+        return true;
+    }
+
+    private static string StampOf(string[] files) => string.Join('\n', files.Select(file =>
+    {
+        var info = new FileInfo(file);
+        return info.Exists ? $"{file}|{info.Length}|{info.LastWriteTimeUtc.Ticks}" : file;
+    }));
 
     public bool HasTrack(int track) => track >= 0 && track < _files.Length;
 
@@ -173,6 +210,7 @@ internal sealed partial class DrumKit
                 or FormatException or ArgumentException or COMException or MmException)
             {
                 failed.Add(Path.GetFileName(_files[track]));
+                _outdated |= ex.HResult is SharingViolation or LockViolation;   // eine defekte Datei würde auch später nicht besser
             }
         }
         _loaded = true;
@@ -263,6 +301,7 @@ internal sealed partial class DrumKit
                 TrackNames[index] = TrackNameOf(target);
             }
         }
+        _stamp = StampOf(_files);   // sonst hielte das Programm das Kit für geändert und läse es neu ein
     }
 
     private static string TrackNameOf(string file) => CleanName(Path.GetFileNameWithoutExtension(file));

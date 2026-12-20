@@ -12,9 +12,9 @@
 
     <RootNamespace>Drums4me</RootNamespace>
 
-    <Version>1.0.0</Version>
-    <AssemblyVersion>1.0.0</AssemblyVersion>
-    <FileVersion>1.0.0</FileVersion>
+    <Version>1.0.1</Version>
+    <AssemblyVersion>1.0.1</AssemblyVersion>
+    <FileVersion>1.0.1</FileVersion>
     <Product>drums4me</Product>
     <Description>Step-Sequencer und Metronom</Description>
     <Authors>Wilhelm Happe</Authors>
@@ -30,12 +30,21 @@
     <SatelliteResourceLanguages>de;en</SatelliteResourceLanguages>
   </PropertyGroup>
 
+  <!-- Das Datum des Builds steht in der Assembly und erscheint im About-Dialog. Nur das Datum: So kompiliert der Build
+       nicht jedes Mal neu, sondern höchstens einmal am Tag. -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildDate</_Parameter1>
+      <_Parameter2>$([System.DateTime]::Now.ToString('yyyy-MM-dd'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
   <ItemGroup>
     <Content Include="drums4me.ico" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="NAudio" Version="3.3.0" />
+    <PackageReference Include="NAudio" Version="3.4.0" />
   </ItemGroup>
 
   <!-- Übersetzungen prüfen (check-lng.ps1): fehlende und verwaiste Einträge. Im Release-Build sind Funde Fehler. -->

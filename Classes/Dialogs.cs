@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 
 namespace Drums4me.Classes;
@@ -7,6 +8,8 @@ namespace Drums4me.Classes;
 /// <summary>Alle Meldungen des Programms. Sie erscheinen ausschließlich als TaskDialog.</summary>
 internal static class Dialogs
 {
+    private const string WebsiteUrl = "https://www.netradio.info/music/";
+    private const string SourceUrl = "https://github.com/ophthalmos/drums4me";
     private const string NAudioUrl = "https://naudio.github.io/NAudio/";
     private const string LicenseUrl = "https://www.gnu.org/licenses/gpl-3.0.html";
     private const string HydrogenKitsUrl = "https://github.com/hydrogen-music/hydrogen/tree/main/data/drumkits";
@@ -110,7 +113,7 @@ internal static class Dialogs
                 + string.Format(Lng.T("KitGuide", "Ein Kit ist ein Ordner mit bis zu acht WAV-Dateien, eine Datei je Spur. Lege ihn im Ordner\n"
                 + "für eigene Kits an:\n"
                 + "{0}\n"
-                + "Klicke danach auf der Karte Einstellungen auf „Kits neu einlesen“.\n\n"
+                + "Sobald du zu drums4me zurückkehrst, erscheint es in der Auswahl auf der Karte Start.\n\n"
                 + "Reihenfolge und Namen\n"
                 + "‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾\n"
                 + "Die Spuren folgen dem Alphabet der Dateinamen. Mit einer Zahl am Anfang legst du die\n"
@@ -152,19 +155,34 @@ internal static class Dialogs
         var page = new TaskDialogPage
         {
             Caption = string.Format(Lng.T("Über {0}"), AppSettings.AppName),
-            Heading = $"{AppSettings.AppName} {version}",
-            Text = Lng.T("Step-Sequencer und Metronom") + $"\n\n{copyright}\n\n"
+            Heading = $"{AppSettings.AppName} {version}" + (BuildDate() is { } built ? $" ({built})" : string.Empty)
+                + $"\n\n{Lng.T("Step-Sequencer und Metronom")}",
+            Text = string.Format(Lng.T("Webseite: {0}"), $"<a href=\"{WebsiteUrl}\">netradio.info/music</a>") + "\n"
+                + string.Format(Lng.T("Quellcode: {0}"), $"<a href=\"{SourceUrl}\">github.com/ophthalmos/drums4me</a>") + $"\n\n{copyright}\n\n"
                 + string.Format(Lng.T("Freie Software unter der {0}."), $"<a href=\"{LicenseUrl}\">GNU General Public License, v3</a>") + "\n"
                 + Lng.T("AboutTerms", "Du darfst das Programm unter deren Bedingungen weiter-\ngeben und ändern. Es kommt ohne jede Gewährleistung.") + "\n\n"
                 + string.Format(Lng.T("Verwendet {0} von Mark Heath et al. (MIT-Lizenz)."), $"<a href=\"{NAudioUrl}\">NAudio</a>"),
             Icon = owner.Icon is { } icon ? new TaskDialogIcon(icon) : TaskDialogIcon.Information,
             EnableLinks = true,
             AllowCancel = true,
+            SizeToContent = true,
             Buttons = { TaskDialogButton.OK },
             Footnote = "              " + Lng.T("Die Kits gehören nicht zum Programm.") + "\n              " + Lng.T("Die Rechte liegen bei ihren Urhebern."),
         };
         page.LinkClicked += Page_LinkClicked;
         TaskDialog.ShowDialog(owner, page);
+    }
+
+    /// <summary>
+    /// Das Datum des Builds in der Schreibweise der Programmsprache. Der Build schreibt es in die Assembly
+    /// (siehe drums4me.csproj). Fehlt es, etwa in einem Testprojekt, steht im Dialog nur die Version.
+    /// </summary>
+    private static string? BuildDate()
+    {
+        var value = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(attribute => attribute.Key == "BuildDate")?.Value;
+        return DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date.ToString(Lng.IsEnglish ? "M/d/yyyy" : "d.M.yyyy", CultureInfo.InvariantCulture)   // ohne führende Nullen: 3.12.2026
+            : null;
     }
 
     public static void ShowShortcuts(Form owner)

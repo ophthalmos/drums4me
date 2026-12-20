@@ -305,6 +305,9 @@ public sealed partial class ProjectBrowser : UserControl
             : null;
     }
 
+    /// <summary>Die Datei der markierten Zeile.</summary>
+    internal string? SelectedPath => SelectedEntry?.FilePath;
+
     private ProjectEntry? SelectedEntry => listProjects.SelectedItems.Count > 0 ? listProjects.SelectedItems[0].Tag as ProjectEntry : null;
 
     // ==================== Kontextmenü und Tasten ====================

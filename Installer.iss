@@ -7,14 +7,16 @@
 ;   - .NET Desktop Runtime 11 (x64) – fehlt sie, zeigt Windows beim ersten Start
 ;     selbst einen Dialog mit Download-Link, daher keine Prüfung hier.
 ;
-; Kits und Vorlagen gehören bewusst nicht zum Setup, sie kommen aus eigenen Inhaltspaketen
-; (Ordner drumKits neben dem Projekt). Das Programm liest sie aus %ProgramData%\drums4me
-; und eigene Kits aus %APPDATA%\drums4me\Kits. Findet es keine, meldet es das beim Start.
+; Die Vorlagen (Ordner Vorlagen im Projekt) kommen mit dem Setup nach %ProgramData%\drums4me\Vorlagen.
+; Dort legen die Benutzer auch eigene Vorlagen ab; die bleiben bei der Deinstallation erhalten.
+; Kits gehören bewusst nicht zum Setup, sie kommen aus eigenen Inhaltspaketen (Ordner drumKits
+; neben dem Projekt). Das Programm liest sie aus %ProgramData%\drums4me\Kits und eigene Kits aus
+; %APPDATA%\drums4me\Kits. Findet es keine, meldet es das beim Start.
 ; Eigene Kits, die Einstellungen und die Projekte bleiben bei der Deinstallation erhalten.
 ; ============================================================================
 
 #define appName "drums4me"
-#define appVersion "1.0.0"
+#define appVersion "1.0.1"
 #define releaseDir "bin\x64\Release\net11.0-windows7.0"
 
 [Setup]
@@ -89,6 +91,8 @@ Name: desktopicon; Description: "{cm:DesktopIcon}"; Flags: unchecked
 Source: "{#releaseDir}\*"; Excludes: "*.pdb"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "NOTICE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+; Die mitgelieferten Vorlagen. Ein Update ersetzt sie, eigene Vorlagen im selben Ordner bleiben unberührt. Die Unterordner sind die Kategorien im Menü.
+Source: "Vorlagen\*.d4mt"; DestDir: "{commonappdata}\{#appName}\Vorlagen"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{autoprograms}\{#appName}"; Filename: "{app}\{#appName}.exe"
@@ -112,13 +116,42 @@ Root: HKA; Subkey: "Software\Classes\{#appName}.Template\shell\open\command"; Va
 Filename: "{app}\{#appName}.exe"; Description: "{cm:Run}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [InstallDelete]
-; Die früheren Demos hat das Paket „drums4me Demos – Standard“ hierher kopiert. Heute heißen sie Vorlagen und kommen aus dem Paket „drums4me Vorlagen“.
-Type: filesandordirs; Name: "{commonappdata}\{#appName}\Demos"
+; Die früheren Demos hat das Paket „drums4me Demos – Standard“ hierher kopiert. Heute heißen sie Vorlagen und kommen mit dem Programm.
+; Das Paket räumt seine Dateien selbst weg (siehe PrepareToInstall). Liegt noch etwas Eigenes darin, bleibt der Ordner stehen.
+Type: dirifempty; Name: "{commonappdata}\{#appName}\Demos"
 
 [UninstallDelete]
 Type: files; Name: "{app}\setup.default"
 
 [Code]
+const
+  { Das frühere Inhaltspaket für Demos und Vorlagen („drums4me Demos – Standard“, später „drums4me Vorlagen – Standard“) }
+  OldTemplatePackageKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{F0BA9BB4-CD3B-45E3-9C08-C1C7E376081A}_is1';
+  OldTemplatePackageWaitMs = 30000;
+
+{ Die Vorlagen gehören jetzt zum Programm. Ein noch installiertes altes Paket wird vorher still entfernt, sonst stünde es
+  weiter unter „Apps“, und seine Deinstallation würde später die Vorlagen löschen, die dieses Setup gerade kopiert. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Uninstaller: String;
+  ResultCode, Waited: Integer;
+begin
+  Result := '';
+  { Fehlt der Uninstaller oder bricht er ab, gibt es nichts abzuwarten. }
+  if RegQueryStringValue(HKLM64, OldTemplatePackageKey, 'UninstallString', Uninstaller)
+    and Exec(RemoveQuotes(Uninstaller), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
+    and (ResultCode = 0) then
+  begin
+    { Der Uninstaller startet eine Kopie von sich und beendet sich gleich. Fertig ist er, wenn sein Eintrag verschwunden ist. }
+    Waited := 0;
+    while RegKeyExists(HKLM64, OldTemplatePackageKey) and (Waited < OldTemplatePackageWaitMs) do
+    begin
+      Sleep(250);
+      Waited := Waited + 250;
+    end;
+  end;
+end;
+
 { Ein Update gehört in den bisherigen Ordner, sonst bliebe die alte Installation daneben liegen. }
 function IsUpdate: Boolean;
 begin

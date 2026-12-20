@@ -32,7 +32,7 @@ public partial class FrmTemplateName : Form
         var exists = problem is null && File.Exists(path);
         if (exists && !CanReplace(path))
         {
-            problem = Lng.T("Diese Vorlage lässt sich nicht ersetzen, etwa weil sie mit einem Paket installiert wurde. Wähle einen anderen Namen.");
+            problem = Lng.T("Diese Vorlage lässt sich nicht ersetzen, etwa weil sie mit drums4me installiert wurde. Wähle einen anderen Namen.");
         }
         labelHint.Text = problem ?? (exists
             ? Lng.T("Eine Vorlage mit diesem Namen gibt es schon. Speichern ersetzt sie.")

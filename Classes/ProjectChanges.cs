@@ -64,6 +64,26 @@ internal static class ProjectChanges
         return changes;
     }
 
+    /// <summary>
+    /// Ist etwas Erarbeitetes geändert, also Patterns, Abfolge oder die Mischung der Spuren? Tempo, Swing, Gesamtlautstärke,
+    /// Kit, Vorzählen, Tempotrainer und stumme Spuren sind dagegen schnell wieder eingestellt.
+    /// </summary>
+    public static bool AffectContent(Project saved, Project current)
+    {
+        if (saved.SequenceEnabled != current.SequenceEnabled || saved.Sequence != current.Sequence || saved.SequenceRepeat != current.SequenceRepeat)
+        {
+            return true;
+        }
+
+        var changes = new List<string>();
+        for (var index = 0; index < Project.PatternCount; index++)
+        {
+            DescribePattern(changes, index, saved.Patterns[index], current.Patterns[index]);
+        }
+        return changes.Count > 0 || saved.Tracks.Zip(current.Tracks).Any(pair =>
+            Percent(pair.First.Volume) != Percent(pair.Second.Volume) || Percent(pair.First.Pan) != Percent(pair.Second.Pan) || pair.First.Pitch != pair.Second.Pitch);
+    }
+
     /// <summary>Der Text für die Rückfrage. Lange Listen werden gekürzt, damit der Dialog handlich bleibt.</summary>
     public static string Summarize(string projectName, IReadOnlyList<string> changes)
     {
